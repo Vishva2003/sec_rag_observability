@@ -54,7 +54,7 @@ def main() -> None:
     s = get_settings()
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = SentenceTransformer(s.embed_model, device=device)
-    dim = model.get_sentence_embedding_dimension()
+    dim = model.get_embedding_dimension()
     print(f"embedder={s.embed_model} dim={dim} device={device}")
 
     qc = QdrantClient(url=s.qdrant_url)

@@ -23,7 +23,7 @@ try:
     import torch
     has = torch.cuda.is_available()
     report("CUDA", has, torch.cuda.get_device_name(0) if has else
-           "-> install a CUDA build of torch (e.g. --index-url https://download.pytorch.org/whl/cu124)")
+        "-> install a CUDA build of torch (e.g. --index-url https://download.pytorch.org/whl/cu124)")
 except Exception as e:
     report("CUDA", False, str(e))
 
@@ -33,7 +33,7 @@ try:
     have = {m["name"] for m in tags.get("models", [])}
     for m in {s.synth_model, s.classify_model, s.judge_model}:
         report(f"Ollama model {m}", any(h.startswith(m) for h in have),
-               "" if any(h.startswith(m) for h in have) else f"-> ollama pull {m}")
+            "" if any(h.startswith(m) for h in have) else f"-> ollama pull {m}")
 except Exception as e:
     report("Ollama", False, str(e))
 

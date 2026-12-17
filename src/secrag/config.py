@@ -14,14 +14,21 @@ class Settings(BaseSettings):
     qdrant_url: str = "http://localhost:6333"
     postgres_dsn: str = "postgresql://secrag:secrag@localhost:5432/secrag"
 
-    synth_model: str = "qwen3.5-64k:latest"
-    classify_model: str = "gemma4-64k:latest"
+    synth_model: str = "qwen3:8b"
+    classify_model: str = "qwen3:8b"
     judge_model: str = "llama3.1:8b"
     embed_model: str = "BAAI/bge-small-en-v1.5"
     rerank_model: str = "BAAI/bge-reranker-base"
 
     sec_user_agent: str = "Vishva MV vishvavishva587@gmail.com"
     qdrant_collection: str = "sec_10k_chunks"
+
+    ollama_think: bool | None = None    # None = don't send the flag
+    synth_think: bool | None = False      # qwen3 supports it; set None for non-thinking models
+    classify_think: bool | None = False
+    num_ctx: int = 8192
+    top_k_retrieve: int = 20
+    top_k_rerank: int = 5
 
 
 @lru_cache

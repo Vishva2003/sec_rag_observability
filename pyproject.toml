@@ -24,11 +24,18 @@ dependencies = [
   "httpx>=0.27",
   "python-dotenv>=1.0",
   "tqdm>=4.66",
+  "beautifulsoup4>=4.12",
 ]
 # NOTE: torch is NOT listed so you keep your existing CUDA-enabled install.
 # RTX 4070 Ti (Ada, sm_89) works with any standard CUDA 12.x wheel, e.g.:
-#   pip install torch --index-url https://download.pytorch.org/whl/cu124
+#   pip install torch --index-url https://download.pytorch.org/whl/cu128
 # Only the NVIDIA driver is needed; the wheel bundles its own CUDA runtime.
+
+[project.scripts]
+secrag-download = "secrag.ingest.edgar:main"
+secrag-parse = "secrag.ingest.parse:main"
+secrag-index = "secrag.ingest.index:main"
+secrag-ask = "secrag.baseline:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.4"]
