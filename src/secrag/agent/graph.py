@@ -1,7 +1,8 @@
 from __future__ import annotations
-
+import json
+from pathlib import Path
 from typing import TypedDict
-
+import httpx
 from langgraph.graph import END, START, StateGraph
 from pydantic import ValidationError
 
@@ -12,6 +13,16 @@ from secrag.config import get_settings
 from secrag.ingest.tickers import TICKERS
 from secrag.retrieval.rerank import rerank
 from secrag.retrieval.search import retrieve
+
+
+def _manifest() -> list[dict]:
+    lines = Path("data/raw/manifest.jsonl").read_text(encoding="utf-8").splitlines()
+    return [json.loads(l) for l in lines]
+
+
+MANIFEST = _manifest()
+COMPANIES = ", ".join(f"{m['ticker']} = {m['company']}" for m in MANIFEST)
+VALID_TICKERS = {m["ticker"] for m in MANIFEST}
 
 
 class AgentState(TypedDict, total=False):
@@ -33,13 +44,14 @@ def build_context(chunks: list[dict]) -> str:
 def classify(state: AgentState) -> dict:
     s = get_settings()
     out = chat(
-        s.classify_model,
-        [{"role": "system", "content": CLASSIFY_SYSTEM.format(tickers=", ".join(TICKERS))},
-        {"role": "user", "content": state["question"]}],
+        max_tokens=s.classify_max_tokens,
+        model=s.classify_model,
+        messages=[{"role": "system", "content": CLASSIFY_SYSTEM.format(companies=COMPANIES)},
+                {"role": "user", "content": state["question"]}],
         think=s.classify_think, purpose="classify", fmt=Route.model_json_schema())
     try:
         route = Route.model_validate_json(out["text"])
-        route.tickers = [t.upper() for t in route.tickers if t.upper() in TICKERS]
+        route.tickers = [t.upper() for t in route.tickers if t.upper() in VALID_TICKERS]
     except ValidationError:
         route = Route(question_type="narrative", tickers=[])
     return {"route": route.model_dump()}
@@ -65,9 +77,15 @@ def extract(state: AgentState) -> dict:
             {"role": "user", "content": f"Excerpts:\n\n{build_context(state['context'])}\n\n"
                                         f"Question: {state['question']}"}]
     for attempt in (1, 2):
-        out = chat(s.synth_model, msgs, think=s.synth_think, purpose="extract",
-                fmt=Facts.model_json_schema())
         try:
+            out = chat(model=s.synth_model, messages=msgs, think=s.synth_think, purpose="extract",
+                    fmt=Facts.model_json_schema(), max_tokens=s.extract_max_tokens)
+        except httpx.TimeoutException:
+            # degrade: synthesise from the excerpts alone instead of failing the whole run
+            return {"facts": [], "extract_attempts": attempt, "extract_error": "timeout"}
+        try:
+            if out.get("done_reason") == "length":   # runaway: retrying with the garbage appended repeats it
+                return {"facts": [], "extract_attempts": attempt, "extract_error": "length"}
             facts = Facts.model_validate_json(out["text"])
             return {"facts": [f.model_dump() for f in facts.facts], "extract_attempts": attempt}
         except ValidationError as e:
@@ -80,10 +98,11 @@ def synthesise(state: AgentState) -> dict:
     s = get_settings()
     facts = "\n".join(f"- {f['ticker']}: {f['statement']} [{f['source']}]" for f in state["facts"]) or "(none)"
     out = chat(
-        s.synth_model,
-        [{"role": "system", "content": SYNTH_SYSTEM},
-        {"role": "user", "content": f"Extracted facts:\n{facts}\n\nExcerpts:\n\n"
-                                    f"{build_context(state['context'])}\n\nQuestion: {state['question']}"}],
+        max_tokens=s.synth_max_tokens,
+        model=s.synth_model,
+        messages=[{"role": "system", "content": SYNTH_SYSTEM},
+                {"role": "user", "content": f"Extracted facts:\n{facts}\n\nExcerpts:\n\n"
+                                                f"{build_context(state['context'])}\n\nQuestion: {state['question']}"}],
         think=s.synth_think, purpose="synthesise")
     return {"answer": out["text"]}
 

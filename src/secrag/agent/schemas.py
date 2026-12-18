@@ -10,9 +10,9 @@ class Route(BaseModel):
 
 class Fact(BaseModel):
     ticker: str
-    statement: str
-    source: int          # excerpt number
+    statement: str = Field(max_length=300)
+    source: int
 
 
 class Facts(BaseModel):
-    facts: list[Fact]
+    facts: list[Fact] = Field(max_length=12)
