@@ -44,20 +44,13 @@ def split_items(text: str) -> list[Section]:
     matches = [(m.start(), m.group(1).upper()) for m in ITEM_RE.finditer(text)]
     if not matches:
         return [Section("FULL", "Full document", text.strip())]
-
-    spans: list[tuple[int, int, str]] = []
+    merged: dict[str, list[str]] = {}
+    first_at: dict[str, int] = {}
     for i, (start, item) in enumerate(matches):
         end = matches[i + 1][0] if i + 1 < len(matches) else len(text)
-        spans.append((start, end, item))
-
-    best: dict[str, tuple[int, int]] = {}
-    for start, end, item in spans:
-        if item not in best or (end - start) > (best[item][1] - best[item][0]):
-            best[item] = (start, end)
-
-    sections = [
-        Section(item, ITEM_TITLES[item], text[s:e].strip())
-        for item, (s, e) in sorted(best.items(), key=lambda kv: kv[1][0])
-        if (e - s) >= MIN_SECTION_CHARS
-    ]
+        if end - start >= MIN_SECTION_CHARS:
+            merged.setdefault(item, []).append(text[start:end].strip())
+            first_at.setdefault(item, start)
+    sections = [Section(i, ITEM_TITLES[i], "\n\n".join(p))
+                for i, p in sorted(merged.items(), key=lambda kv: first_at[kv[0]])]
     return sections or [Section("FULL", "Full document", text.strip())]

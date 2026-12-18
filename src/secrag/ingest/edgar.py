@@ -105,13 +105,17 @@ def download_all(tickers: list[str], report_year: int | None, out_dir: Path = RA
                 print(f"[FAILED    ] {t:6} {e!r}")
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    with (out_dir / "manifest.jsonl").open("w", encoding="utf-8") as fh:
-        for m in manifest:
-            fh.write(json.dumps(m) + "\n")
-    print(f"\n{len(manifest)}/{len(tickers)} ok -> {out_dir/'manifest.jsonl'}")
-    if failures:
-        print("Failures:", *[f"  {t}: {e}" for t, e in failures], sep="\n")
-    return manifest
+    mpath = out_dir / "manifest.jsonl"
+    merged = {}
+    if mpath.exists():
+        for line in mpath.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                row = json.loads(line)
+                merged[row["ticker"]] = row
+    merged.update({m["ticker"]: m for m in manifest})
+    with mpath.open("w", encoding="utf-8") as fh:
+        fh.writelines(json.dumps(r) + "\n" for r in merged.values())
+    print(f"\n{len(manifest)}/{len(tickers)} ok this run; manifest now holds {len(merged)} companies")
 
 
 def main() -> None:

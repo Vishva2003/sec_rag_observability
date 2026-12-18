@@ -13,6 +13,8 @@ from pathlib import Path
 
 from tqdm import tqdm
 
+import re
+from secrag.ingest.tables import compact_tables
 from secrag.config import get_settings
 from secrag.ingest.chunk import chunk_text
 from secrag.ingest.sections import split_items
@@ -24,10 +26,13 @@ NS = uuid.UUID("6f1c2b9e-0000-4000-8000-5ec7a9000000")
 
 def build_points(meta: dict, md: str) -> tuple[list[str], list[dict], list[str]]:
     """Return (texts_to_embed, payloads, ids) for one filing."""
+    md = compact_tables(md)                         # <- new
     fy = meta["report_date"][:4]
     texts, payloads, ids = [], [], []
     for sec in split_items(md):
         for i, ch in enumerate(chunk_text(sec.text)):
+            if len(re.sub(r"[\W_]+", "", ch)) < 120:  # <- new: skip header-only/empty chunks
+                continue
             header = f"{meta['company']} ({meta['ticker']}) FY{fy} 10-K | Item {sec.item}: {sec.title}"
             texts.append(f"{header}\n\n{ch}")           # embedded text carries context
             payloads.append({
@@ -46,6 +51,12 @@ def main() -> None:
     ap.add_argument("--recreate", action="store_true", help="drop and rebuild the collection")
     ap.add_argument("--batch", type=int, default=64)
     args = ap.parse_args()
+
+    manifest = [json.loads(l) for l in (RAW / "manifest.jsonl").read_text(encoding="utf-8").splitlines()]
+    if args.tickers:
+        manifest = [m for m in manifest if m["ticker"] in {t.upper() for t in args.tickers}]
+    if not manifest:
+        raise SystemExit("manifest.jsonl is empty: run secrag-download first (nothing was deleted).")
 
     import torch
     from qdrant_client import QdrantClient, models
@@ -66,10 +77,6 @@ def main() -> None:
         for field in ("ticker", "sector", "item"):
             qc.create_payload_index(col, field, models.PayloadSchemaType.KEYWORD)
         qc.create_payload_index(col, "fiscal_year", models.PayloadSchemaType.INTEGER)
-
-    manifest = [json.loads(l) for l in (RAW / "manifest.jsonl").read_text(encoding="utf-8").splitlines()]
-    if args.tickers:
-        manifest = [m for m in manifest if m["ticker"] in {t.upper() for t in args.tickers}]
 
     total = 0
     for meta in tqdm(manifest, desc="index"):

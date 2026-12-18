@@ -2,8 +2,10 @@
 rows (header repeated) when they don't, so numbers stay next to their column labels."""
 from __future__ import annotations
 
-MAX_CHARS = 1800   # ~450 tokens, well inside bge-small's 512-token limit
-OVERLAP_CHARS = 300
+from secrag.config import get_settings
+settings = get_settings()
+MAX_CHARS = settings.max_characters
+OVERLAP_CHARS = settings.overlap_size
 
 
 def _is_table(block: str) -> bool:
