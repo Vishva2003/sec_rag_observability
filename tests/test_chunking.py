@@ -57,3 +57,9 @@ def test_build_points_payload_and_stable_ids():
     _, _, i2 = build_points(meta, MD)
     assert i1 == i2 and len(set(i1)) == len(i1)
     assert p1[0]["fiscal_year"] == 2025 and "Item 1" in t1[0]
+
+def test_running_page_headers_keep_every_page():
+    page = lambda n, tag: f"PART II\nItem {n}\n\n" + "revenue grew " * 40 + tag + "\n\n"
+    doc = "Item 7\nItem 8\n\n" + "".join(page("7", f"p{i}") for i in range(5)) + page("8", "q0")
+    by = {s.item: s.text for s in split_items(doc)}
+    assert "p0" in by["7"] and "p4" in by["7"] and "q0" in by["8"]
