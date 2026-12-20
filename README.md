@@ -128,7 +128,9 @@ python scripts\variant_checks.py experiments/golden-baseline/golden_pass1_scored
 
 ## Screenshots
 
-- `docs/img/dashboard_cost.png`: cost per trace by generation name, baseline vs variant
-- `docs/img/dashboard_latency.png`: latency by observation name
-- `docs/img/dataset_runs.png`: dataset run comparison with scores
-- `docs/img/prompt_versions.png`: `secrag-synthesise` v1 (production) and v2 (candidate)
+![Tracing view](docs/tracing.png)
+![Prompt versions](docs/prompt_versions.png)
+![Latency summary, baseline vs no-extract](docs/dataset_runs.png)
+![Per-generation prompt versions and cost](docs/dashboard_cost.png)
+![Human review export](docs/human_review.png)
+![Chunks per ticker](docs/chunks_example.png)
