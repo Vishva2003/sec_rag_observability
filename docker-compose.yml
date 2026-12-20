@@ -14,6 +14,3 @@ services:
     ports: ["5432:5432"]
     volumes: ["./pgdata:/var/lib/postgresql/data"]
     restart: unless-stopped
-
-# LangFuse self-host (Week 4, optional) goes in a separate compose file
-# (docs/langfuse-selfhost) so it doesn't muddy this one.
