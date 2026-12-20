@@ -6,7 +6,7 @@ from pathlib import Path
 from langfuse import get_client
 
 NAME = "sec-10k-golden"
-path = Path(sys.argv[1] if len(sys.argv) > 1 else "evals/golden/golden_v0.jsonl")
+path = Path(sys.argv[1] if len(sys.argv) > 1 else "evals/golden/golden_v3.jsonl")
 rows = [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines()]
 
 lf = get_client()
