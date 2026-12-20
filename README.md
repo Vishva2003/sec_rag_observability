@@ -4,7 +4,7 @@ A LangGraph agent (classify, retrieve, rerank, extract, synthesise) answers ques
 
 Everything runs locally (RTX 4070 Ti 64GB, Ollama, Qdrant, local embeddings and reranker), so real marginal cost is zero. Costs below are **notional**: a fixed per-token price applied to the token counts LangFuse records, so the cost dashboard behaves like a paid deployment.
 
-## Result
+# Result
 
 Removing the extract stage (single-step synthesis from the reranked excerpts):
 
@@ -23,7 +23,7 @@ Removing the extract stage (single-step synthesis from the reranked excerpts):
 
 **Gate (fixed before the run):** the lower bound of the paired-bootstrap 95% CI of the per-item difference must exceed -0.03 for correctness and for faithfulness. Both pass. Correctness is shown to be **non-inferior, not shown to be better**: its interval includes zero.
 
-### Where it got worse
+# Where it got worse
 
 | Type | n | Correctness change | Faithfulness change | p50 latency |
 |---|---|---|---|---|
@@ -34,7 +34,7 @@ Removing the extract stage (single-step synthesis from the reranked excerpts):
 
 Per-type results were reported, not gated. The comparison interval includes zero, so this is not a demonstrated regression, but the point estimate is negative and comparison answers are the longest and hardest. Three of the five largest comparison drops (gold-088, gold-090, gold-099) had the gold passages fully in context, so they are not simply retrieval misses. A plausible but untested explanation is that extraction helps organise per-company facts for side-by-side answers. I would not ship this variant for comparison questions without a separate test. See "Next". The unanswerable gain is a single item (gold-100): the baseline answered a 2030 revenue question, the variant abstained.
 
-## Architecture
+# Architecture
 
 ```
 question -> classify -> (decline | retrieve -> rerank -> [extract] -> synthesise) -> cited answer
@@ -45,7 +45,7 @@ question -> classify -> (decline | retrieve -> rerank -> [extract] -> synthesise
 - Classify, extract, synthesise: qwen3:8b via Ollama, thinking off. Extract is a Pydantic-validated JSON call.
 - Judge: llama3.1:8b, a different model family from the generator.
 
-## LangFuse features used
+# LangFuse features used
 
 | Feature | Where |
 |---|---|
@@ -59,7 +59,7 @@ question -> classify -> (decline | retrieve -> rerank -> [extract] -> synthesise
 | Experiments | Golden runs executed as dataset runs |
 | Prompt management | All three prompts versioned in LangFuse and linked to generations; the variant is prompt v2 with label `candidate` |
 
-## What the traces showed
+# What the traces showed
 
 I expected synthesis to dominate cost and retrieval plus rerank to dominate latency. Neither was true here. Baseline, 102 golden traces:
 
@@ -75,14 +75,14 @@ Extract, an intermediate step whose output synthesis also re-reads from the exce
 
 After the change, synthesis is 66% of latency and 80% of cost, so it is the next target.
 
-## Problems found with the traces
+# Problems found with the traces
 
 1. **Router false declines.** The classifier sent in-scope questions to `out_of_scope`: 26 of 195 generated questions. Fixed; 0 afterwards.
 2. **Runaway extract.** Some extract calls generated until timeout. Fixed with a token cap, a timeout, and no retry after a `length` stop. The earlier "extract failures: 0" was blind: `extract_error` was missing from the LangGraph state schema and was silently dropped. Added to `AgentState`.
 3. **About 2 s of overhead per Ollama call.** Resolving `localhost` cost 2.35 s versus 0.31 s for the same call at `127.0.0.1`. Switching the base URL cut p50 from 9.5 s to 3.4 s, p95 from 13.9 s to 7.7 s, with identical tokens, cost and quality counters. The IPv6-first explanation is my inference; the measured fact is the 2.35 s vs 0.31 s.
 4. **256 empty Qdrant payloads** after an unclean Docker shutdown. Found with a client-side scroll (the server-side empty-payload filter missed them) and fixed by re-indexing. The baseline was built on the repaired index.
 
-## Evaluation
+# Evaluation
 
 - **Golden set:** 102 pairs (54 narrative, 28 numeric, 14 comparison, 6 unanswerable), generated from filing passages and reviewed by hand.
 - **Determinism:** the pipeline is deterministic on a fixed index (seed 42): pass 1 and pass 2 gave 102/102 identical answers. Repeat passes therefore measure latency only; quality uncertainty comes from a paired bootstrap over items.
@@ -90,7 +90,7 @@ After the change, synthesis is 66% of latency and 80% of cost, so it is the next
 - **Judge validation:** a random audit of 8 items found 7 judged correctly. Known failure modes: numbers drawn from tables, abstentions, framing sentences in comparison answers. The latter two were patched. The judge is deterministic, so identical answers get identical scores and these errors cancel in the paired comparison, but absolute scores are conservative.
 - **Retrieval is the quality ceiling.** Recall is 0.73 and correctness tracks it. An offline analysis showed cutting `top_k_rerank` from 5 to 3 would lose about 7 points of all-gold-in-context, so that optimisation was rejected on data. Comparison questions are the weakest: all gold passages reach the context for only 21% of them at k=5.
 
-## Caveats
+# Caveats
 
 - Costs are notional; real cost is zero.
 - The variant changes two things that cannot be separated: the extract stage is removed, and the synthesis prompt no longer mentions extracted facts. The second is mechanically required.
@@ -101,14 +101,14 @@ After the change, synthesis is 66% of latency and 80% of cost, so it is the next
 - Jan fiscal-year-end companies have fiscal-year labelling quirks.
 - The Qdrant image was `latest`; pin it. Re-indexing changes the ANN graph, so any re-index requires re-running the baseline.
 
-## Next
+# Next
 
 1. Keep extraction only for comparison questions (route-conditional) and re-test. This would be a second change, so it needs its own before/after.
 2. Context compaction before synthesis, now the dominant cost.
 3. Improve comparison retrieval (per-company retrieval, then merge) since recall caps quality there.
 4. Regression gate in CI: run the golden set through LangFuse experiments and fail if faithfulness or correctness drops past the margin.
 
-## Reproduce
+# Reproduce
 
 ```powershell
 docker compose up -d
@@ -126,11 +126,21 @@ python scripts\compare_variants.py experiments/golden-baseline/golden_pass1_scor
 python scripts\variant_checks.py experiments/golden-baseline/golden_pass1_scored.jsonl experiments/opt-no-extract/golden_pass1_scored.jsonl
 ```
 
-## Screenshots
-
+# Screenshots
+## Tracing view
 ![Tracing view](docs/tracing.png)
+
+## Prompt versions
 ![Prompt versions](docs/prompt_versions.png)
+
+## Latency summary, baseline vs no-extract
 ![Latency summary, baseline vs no-extract](docs/dataset_runs.png)
+
+## Per-generation prompt versions and cost
 ![Per-generation prompt versions and cost](docs/dashboard_cost.png)
+
+## Human review export
 ![Human review export](docs/human_review.png)
+
+## Chunks per ticker
 ![Chunks per ticker](docs/chunks_example.png)
