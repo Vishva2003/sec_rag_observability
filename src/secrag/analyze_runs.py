@@ -3,7 +3,7 @@ import statistics as st
 import sys
 from collections import Counter
 
-path = sys.argv[1] if len(sys.argv) > 1 else "experiments/baseline/runs.jsonl"
+path = sys.argv[1] if len(sys.argv) > 1 else "experiments/baseline-v3/runs.jsonl"
 rows = [json.loads(l) for l in open(path, encoding="utf-8")]
 errors = [r for r in rows if "error" in r]
 rows = [r for r in rows if "error" not in r and "warmup" not in r["tags"]]

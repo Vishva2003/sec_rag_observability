@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     langfuse_secret_key: str = ""
     langfuse_host: str = "https://cloud.langfuse.com"
 
-    ollama_base_url: str = "http://localhost:11434"
+    ollama_base_url: str = "http://127.0.0.1:11434"
     qdrant_url: str = "http://localhost:6333"
     postgres_dsn: str = "postgresql://secrag:secrag@localhost:5432/secrag"
 
@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     embed_model: str = "BAAI/bge-small-en-v1.5"
     rerank_model: str = "BAAI/bge-reranker-base"
 
-    sec_user_agent: str = "Vishva MV vishvavishva587@gmail.com"
+    sec_user_agent: str = ""
     qdrant_collection: str = "sec_10k_chunks"
 
     ollama_think: bool | None = None    # None = don't send the flag
@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     num_ctx: int = 8192
     top_k_retrieve: int = 20
     top_k_rerank: int = 5
+
+    use_extract: bool = True             # False = ablation: skip the extract stage
+    synth_prompt_label: str = "production"
 
 
 @lru_cache

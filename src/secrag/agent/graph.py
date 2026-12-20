@@ -7,7 +7,7 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import ValidationError
 
 from secrag.agent.llm import chat
-from secrag.agent.prompts import CLASSIFY_SYSTEM, EXTRACT_SYSTEM, SYNTH_SYSTEM
+from secrag.agent.prompt_store import system_text
 from secrag.agent.schemas import Facts, Route
 from secrag.config import get_settings
 from secrag.ingest.tickers import TICKERS
@@ -32,6 +32,7 @@ class AgentState(TypedDict, total=False):
     context: list[dict]
     facts: list[dict]
     extract_attempts: int
+    extract_error: str
     answer: str
 
 
@@ -43,12 +44,13 @@ def build_context(chunks: list[dict]) -> str:
 
 def classify(state: AgentState) -> dict:
     s = get_settings()
+    system, prompt = system_text("secrag-classify", companies=COMPANIES)
     out = chat(
         max_tokens=s.classify_max_tokens,
         model=s.classify_model,
-        messages=[{"role": "system", "content": CLASSIFY_SYSTEM.format(companies=COMPANIES)},
+        messages=[{"role": "system", "content": system},
                 {"role": "user", "content": state["question"]}],
-        think=s.classify_think, purpose="classify", fmt=Route.model_json_schema())
+        think=s.classify_think, purpose="classify", fmt=Route.model_json_schema(), prompt=prompt)
     try:
         route = Route.model_validate_json(out["text"])
         route.tickers = [t.upper() for t in route.tickers if t.upper() in VALID_TICKERS]
@@ -73,13 +75,14 @@ def rerank_node(state: AgentState) -> dict:
 
 def extract(state: AgentState) -> dict:
     s = get_settings()
-    msgs = [{"role": "system", "content": EXTRACT_SYSTEM},
+    system, prompt = system_text("secrag-extract")
+    msgs = [{"role": "system", "content": system},
             {"role": "user", "content": f"Excerpts:\n\n{build_context(state['context'])}\n\n"
                                         f"Question: {state['question']}"}]
     for attempt in (1, 2):
         try:
             out = chat(model=s.synth_model, messages=msgs, think=s.synth_think, purpose="extract",
-                    fmt=Facts.model_json_schema(), max_tokens=s.extract_max_tokens)
+                    fmt=Facts.model_json_schema(), max_tokens=s.extract_max_tokens, prompt=prompt)
         except httpx.TimeoutException:
             # degrade: synthesise from the excerpts alone instead of failing the whole run
             return {"facts": [], "extract_attempts": attempt, "extract_error": "timeout"}
@@ -96,14 +99,18 @@ def extract(state: AgentState) -> dict:
 
 def synthesise(state: AgentState) -> dict:
     s = get_settings()
-    facts = "\n".join(f"- {f['ticker']}: {f['statement']} [{f['source']}]" for f in state["facts"]) or "(none)"
+    system, prompt = system_text("secrag-synthesise", label=s.synth_prompt_label)
+    excerpts = f"Excerpts:\n\n{build_context(state['context'])}\n\nQuestion: {state['question']}"
+    if s.use_extract:
+        facts = "\n".join(f"- {f['ticker']}: {f['statement']} [{f['source']}]" for f in state["facts"]) or "(none)"
+        user = f"Extracted facts:\n{facts}\n\n{excerpts}"
+    else:                                         # ablation: excerpts only, no extraction stage
+        user = excerpts
     out = chat(
         max_tokens=s.synth_max_tokens,
         model=s.synth_model,
-        messages=[{"role": "system", "content": SYNTH_SYSTEM},
-                {"role": "user", "content": f"Extracted facts:\n{facts}\n\nExcerpts:\n\n"
-                                                f"{build_context(state['context'])}\n\nQuestion: {state['question']}"}],
-        think=s.synth_think, purpose="synthesise")
+        messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+        think=s.synth_think, purpose="synthesise", prompt=prompt)
     return {"answer": out["text"]}
 
 
@@ -112,15 +119,22 @@ def decline(state: AgentState) -> dict:
 
 
 def build_graph():
+    s = get_settings()
     g = StateGraph(AgentState)
-    for name, fn in [("classify", classify), ("retrieve", retrieve_node), ("rerank", rerank_node),
-                    ("extract", extract), ("synthesise", synthesise), ("decline", decline)]:
+    nodes = [("classify", classify), ("retrieve", retrieve_node), ("rerank", rerank_node)]
+    if s.use_extract:
+        nodes.append(("extract", extract))        # the node only exists when it is reachable
+    nodes += [("synthesise", synthesise), ("decline", decline)]
+    for name, fn in nodes:
         g.add_node(name, fn)
     g.add_edge(START, "classify")
     g.add_conditional_edges("classify", after_classify, {"retrieve": "retrieve", "decline": "decline"})
     g.add_edge("retrieve", "rerank")
-    g.add_edge("rerank", "extract")
-    g.add_edge("extract", "synthesise")
+    if s.use_extract:
+        g.add_edge("rerank", "extract")
+        g.add_edge("extract", "synthesise")
+    else:
+        g.add_edge("rerank", "synthesise")
     g.add_edge("synthesise", END)
     g.add_edge("decline", END)
     return g.compile()

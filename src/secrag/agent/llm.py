@@ -7,7 +7,7 @@ from secrag.config import get_settings
 from secrag.observability.pricing import cost_details
 
 
-def _chat(model, messages, temperature, think, fmt, max_tokens) -> dict:
+def _chat(model, messages, temperature, think, fmt, max_tokens, prompt = None) -> dict:
     s = get_settings()
     options = {"temperature": temperature, "num_ctx": s.num_ctx, "seed": 42}
     if max_tokens:
@@ -25,6 +25,7 @@ def _chat(model, messages, temperature, think, fmt, max_tokens) -> dict:
     ms = lambda k: round((d.get(k) or 0) / 1e6, 1)  # Ollama reports nanoseconds
     get_client().update_current_generation(
         model=m,
+        prompt=prompt,
         model_parameters={"temperature": temperature, "num_ctx": s.num_ctx,
                             "think": str(think), "max_tokens": max_tokens or 0},
         usage_details={"input": pt, "output": ct},
@@ -38,6 +39,9 @@ def _chat(model, messages, temperature, think, fmt, max_tokens) -> dict:
 
 
 def chat(model: str, messages: list[dict], temperature: float = 0.0, think: bool | None = None,
-            purpose: str = "llm", fmt: dict | None = None, max_tokens: int | None = None) -> dict:
-    traced = observe(name=f"llm.{purpose}", as_type="generation")(_chat)
+            purpose: str = "llm", fmt: dict | None = None, max_tokens: int | None = None,
+            prompt=None) -> dict:
+    def call(model, messages, temperature, think, fmt, max_tokens):   # prompt stays out of the traced args,
+        return _chat(model, messages, temperature, think, fmt, max_tokens, prompt)   # so it isn't serialised into the input
+    traced = observe(name=f"llm.{purpose}", as_type="generation")(call)
     return traced(model, messages, temperature, think, fmt, max_tokens)
