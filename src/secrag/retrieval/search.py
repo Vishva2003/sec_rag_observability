@@ -44,6 +44,9 @@ def retrieve(question: str, k: int | None = None, tickers: list[str] | None = No
         res = _qdrant().query_points(s.qdrant_collection, query=vec, limit=k_each,
                                     query_filter=flt, with_payload=True)
         out += [{**p.payload, "score": p.score} for p in res.points]
+    bad = [c for c in out if "ticker" not in c]
+    if bad:
+        print("BAD CANDIDATE:", {k: str(v)[:60] for k, v in bad[0].items()}, "| bad:", len(bad), "of", len(out))
     get_client().update_current_span(
         output=_preview(out), metadata={"n_candidates": len(out), "tickers": tickers or []})
     return out
