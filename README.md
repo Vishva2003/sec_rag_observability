@@ -2,7 +2,7 @@
 
 A LangGraph agent (classify, retrieve, rerank, extract, synthesise) answers questions over 49 SEC 10-K filings. Every LLM call, retrieval step and rerank step is traced in LangFuse. I used the traces to find where cost and latency go, then made **one** measured change and checked it against a quality gate fixed before the run.
 
-Everything runs locally (RTX 4070 Ti 64GB, Ollama, Qdrant, local embeddings and reranker), so real marginal cost is zero. Costs below are **notional**: a fixed per-token price applied to the token counts LangFuse records, so the cost dashboard behaves like a paid deployment.
+Everything runs locally (RTX 5070 Ti 16GB, Ollama, Qdrant, local embeddings and reranker), so real marginal cost is zero. Costs below are **notional**: a fixed per-token price applied to the token counts LangFuse records, so the cost dashboard behaves like a paid deployment.
 
 # Result
 
